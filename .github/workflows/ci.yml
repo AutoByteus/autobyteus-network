@@ -1,0 +1,50 @@
+name: CI
+
+# Every change: vet, format, the tests (the whole program against Tailscale's in-process test control included) on
+# macOS, Linux and Windows (the named-pipe hand-over), and a build of every released platform.
+
+on:
+  push:
+    branches: ["main", "codex/**"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15, windows-2022]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Vet
+        run: go vet ./...
+      - name: Format
+        if: runner.os != 'Windows'
+        run: test -z "$(gofmt -l .)"
+      - name: Test
+        run: go test ./... -count=1 -timeout 20m
+
+  build:
+    name: Build every platform
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Build
+        run: |
+          set -eu
+          for target in darwin/arm64 darwin/amd64 linux/amd64 linux/arm64 windows/amd64; do
+            CGO_ENABLED=0 GOOS="${target%/*}" GOARCH="${target#*/}" go build -trimpath -tags ts_omit_logtail -o /dev/null ./cmd/autobyteus-network
+          done
