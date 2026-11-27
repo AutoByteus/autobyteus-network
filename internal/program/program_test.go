@@ -288,7 +288,7 @@ func eventually(t *testing.T, what string, try func() error) {
 }
 
 func TestSignInMachinesRelayAndHandOver(t *testing.T) {
-	controlURL, control := startControl(t, func(c *testcontrol.Server) { c.RequireAuth = true })
+	controlURL, control := startControl(t, func(c *testcontrol.Server) { c.RequireAuth = true; c.AllOnline = true })
 	a := startProgram(t, controlURL, "abx-test-a")
 	b := startProgram(t, controlURL, "abx-test-b")
 
@@ -312,8 +312,8 @@ func TestSignInMachinesRelayAndHandOver(t *testing.T) {
 
 	eventually(t, "B in A's machine list", func() error {
 		for _, m := range a.machines() {
-			// (Tailscale's test control does not report Online; machines_test.go covers it.)
-			if m.ID == bStatus.Machine.ID && m.IP == bStatus.Machine.IP && m.Name == "abx-test-b" && m.Account != nil && m.SharedBy == nil {
+			// The test control marks every peer online (AllOnline); machines_test.go covers an offline one.
+			if m.ID == bStatus.Machine.ID && m.IP == bStatus.Machine.IP && m.Name == "abx-test-b" && m.Account != nil && m.SharedBy == nil && m.Online {
 				return nil
 			}
 		}
