@@ -57,7 +57,7 @@ Requests are answered at the same time (a sign-in waiting for its link does not 
 | Action | Result |
 | --- | --- |
 | `status` | `{state, machine?: {name, ip, id, account}, message}`. `state` is one of `notJoined`, `waitingApproval`, `joined`, `expired`, `signedOut`, `unreachable`; `machine` only while joined |
-| `machines` | `[{name, ip, id, account, sharedBy?, online}]`: every other machine of the network (empty unless joined). `id` is the network's stable machine ID, the same that the hand-over names; `account` is the account that added it (`null` for a tagged machine); `sharedBy` is set for a machine shared into this network |
+| `machines` | `[{name, ip, id, account, sharedBy?, online}]`: every other machine of the network (empty unless joined). `id` is the network's stable machine ID, the same that the hand-over names; `account` is the account that added it (`null` for a tagged machine); `sharedBy` is set for a machine shared into this network from another one: its sharer, or else its owner's account (Tailscale flags no shared machine; one is known by its home tailnet's DNS name) |
 | `relay` | `{port, credential}` of the relay |
 | `signIn` | `{loginUrl}`: the network's sign-in link for this machine. `ALREADY_JOINED` while joined; `NO_SIGN_IN_LINK` when none came within 30 s |
 | `useAuthKey` | `{key}` → the status after the network took the key (joined, or waiting for approval). `AUTH_KEY_INVALID`, `AUTH_KEY_REFUSED`, `ALREADY_JOINED` |
@@ -94,8 +94,9 @@ to private-network addresses (`100.64.0.0/10`, `fd7a:115c:a1e0::/48`; never a na
 
 ## Privacy
 
-The program is built with `ts_omit_logtail`: nothing is uploaded to Tailscale's log service. Sign-in links and auth
-keys go only to the server part and never into a log.
+The program is built with `ts_omit_logtail`: nothing is uploaded to Tailscale's log service (a decision for every
+AutoByteus machine on the network; Tailscale's support has no logs from them). A build without the tag refuses to
+start. Sign-in links and auth keys go only to the server part and never into a log.
 
 ## Building and testing
 

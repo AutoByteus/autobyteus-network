@@ -38,6 +38,10 @@ func run() int {
 	showVersion := flag.Bool("version", false, "print the version and stop")
 	flag.Parse()
 	logger := log.New(os.Stderr, "autobyteus-network: ", log.LstdFlags)
+	if logUploadBuilt {
+		logger.Print("this build could upload logs to Tailscale; build with -tags ts_omit_logtail")
+		return 1
+	}
 	if *showVersion {
 		fmt.Println(version)
 		return 0

@@ -235,13 +235,31 @@ func (n *Network) Machines(ctx context.Context) ([]Machine, error) {
 	return machinesFrom(st), nil
 }
 
+// tailnetSuffixOf is the DNS suffix of this machine's own tailnet (tail0347f8.ts.net), lower case.
+func tailnetSuffixOf(st *ipnstate.Status) string {
+	if st.CurrentTailnet != nil && st.CurrentTailnet.MagicDNSSuffix != "" {
+		return strings.ToLower(st.CurrentTailnet.MagicDNSSuffix)
+	}
+	return strings.ToLower(st.MagicDNSSuffix) // the legacy field, when CurrentTailnet is absent
+}
+
+// sharedIn says whether a machine was shared into this tailnet from another one. Tailscale marks such a machine by no
+// flag (ShareeNode and AltSharerUserID are empty: PoC 2a, 2026-11-30); it keeps its home tailnet's DNS name, so a name
+// outside this tailnet's suffix is the mark.
+func sharedIn(peer *ipnstate.PeerStatus, ownSuffix string) bool {
+	name := strings.TrimSuffix(strings.ToLower(peer.DNSName), ".")
+	return ownSuffix != "" && name != "" && !strings.HasSuffix(name, "."+ownSuffix)
+}
+
 // machinesFrom reads the machine list from a status: nothing unless joined; not the machines shown only because they
-// may connect to a shared machine (ShareeNode); not a machine without a private IPv4 address.
+// may connect to a shared machine (ShareeNode); not a machine without a private IPv4 address. A machine shared into
+// this tailnet is `sharedBy` its sharer (when Tailscale names one) or else its owner's account.
 func machinesFrom(st *ipnstate.Status) []Machine {
 	machines := []Machine{}
 	if st == nil || st.BackendState != "Running" {
 		return machines
 	}
+	ownSuffix := tailnetSuffixOf(st)
 	for _, peer := range st.Peer {
 		if peer == nil || peer.ShareeNode {
 			continue
@@ -253,6 +271,8 @@ func machinesFrom(st *ipnstate.Status) []Machine {
 		machine := Machine{Name: peer.HostName, IP: ip, ID: string(peer.ID), Account: accountOf(st.User, peer.UserID, tagged(peer.Tags)), Online: peer.Online}
 		if !peer.AltSharerUserID.IsZero() {
 			machine.SharedBy = accountOf(st.User, peer.AltSharerUserID, false)
+		} else if sharedIn(peer, ownSuffix) {
+			machine.SharedBy = machine.Account
 		}
 		machines = append(machines, machine)
 	}
