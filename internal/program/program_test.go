@@ -99,14 +99,36 @@ type running struct {
 	next       int
 	transcript strings.Builder
 	done       chan error
+	stopOnce   sync.Once
 }
 
 func startProgram(t *testing.T, controlURL, hostname string) *running {
 	t.Helper()
+	return startProgramIn(t, controlURL, hostname, t.TempDir())
+}
+
+// stop closes stdin and waits for the program to end (once; the test's cleanup calls it too).
+func (r *running) stop() {
+	r.stopOnce.Do(func() {
+		r.stdin.Close()
+		select {
+		case err := <-r.done:
+			if err != nil {
+				r.t.Errorf("the program ended with %v", err)
+			}
+		case <-time.After(20 * time.Second):
+			r.t.Error("the program did not stop when stdin closed")
+		}
+	})
+}
+
+// startProgramIn runs the program on `stateDir`: a later start on the same folder is a restart with its membership.
+func startProgramIn(t *testing.T, controlURL, hostname, stateDir string) *running {
+	t.Helper()
 	stdinR, stdinW := io.Pipe()
 	stdoutR, stdoutW := io.Pipe()
 	r := &running{t: t, stdin: stdinW, waiting: map[string]chan reply{}, events: make(chan string, 256), done: make(chan error, 1)}
-	config := Config{StateDir: t.TempDir(), Hostname: hostname, CallerSocket: startNode(t), ControlURL: controlURL, Version: "test", Logf: t.Logf}
+	config := Config{StateDir: stateDir, Hostname: hostname, CallerSocket: startNode(t), ControlURL: controlURL, Version: "test", Logf: t.Logf}
 	go func() { r.done <- Run(context.Background(), config, stdinR, stdoutW); stdoutW.Close() }()
 	go func() {
 		scanner := bufio.NewScanner(stdoutR)
@@ -135,17 +157,7 @@ func startProgram(t *testing.T, controlURL, hostname string) *running {
 			}
 		}
 	}()
-	t.Cleanup(func() {
-		stdinW.Close()
-		select {
-		case err := <-r.done:
-			if err != nil {
-				t.Errorf("the program ended with %v", err)
-			}
-		case <-time.After(20 * time.Second):
-			t.Error("the program did not stop when stdin closed")
-		}
-	})
+	t.Cleanup(r.stop)
 	select {
 	case event := <-r.events:
 		if event != "ready" {
@@ -386,6 +398,111 @@ func TestSignInMachinesRelayAndHandOver(t *testing.T) {
 	defer a.mu.Unlock()
 	if strings.Contains(a.transcript.String(), "/auth/") == false {
 		t.Fatal("the sign-in link reaches the server part (and only it)")
+	}
+}
+
+// slowControl forwards TCP to the coordination server; while `delay` is set, each new connection waits that long
+// first: a control that answers slowly (CR-T2-001, as API/E2E reproduced it with a forwarder delaying 8 s).
+type slowControl struct {
+	listener net.Listener
+	mu       sync.Mutex
+	delay    time.Duration
+}
+
+func startSlowControl(t *testing.T, controlURL string) (*slowControl, string) {
+	t.Helper()
+	upstream, _ := url.Parse(controlURL)
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { listener.Close() })
+	s := &slowControl{listener: listener}
+	go func() {
+		for {
+			conn, err := listener.Accept()
+			if err != nil {
+				return
+			}
+			s.mu.Lock()
+			delay := s.delay
+			s.mu.Unlock()
+			go func() {
+				defer conn.Close()
+				time.Sleep(delay)
+				target, err := net.Dial("tcp", upstream.Host)
+				if err != nil {
+					return
+				}
+				defer target.Close()
+				go io.Copy(target, conn)
+				io.Copy(conn, target)
+			}()
+		}
+	}()
+	return s, "http://" + listener.Addr().String()
+}
+
+func (s *slowControl) setDelay(delay time.Duration) { s.mu.Lock(); s.delay = delay; s.mu.Unlock() }
+
+// CR-T2-001: a joined machine that restarts while the control answers slowly is still a member (status: joined,
+// "Connecting…"). signIn and useAuthKey refuse with ALREADY_JOINED instead of starting a new login, which would rotate
+// this machine's key and sign it out; afterwards it is joined as the same machine and reaches its peer.
+func TestJoinActionsRefusedWhileReconnecting(t *testing.T) {
+	controlURL, control := startControl(t, func(c *testcontrol.Server) { c.RequireAuth = true; c.AllOnline = true })
+	slow, slowURL := startSlowControl(t, controlURL)
+	stateDir := t.TempDir()
+	a := startProgramIn(t, slowURL, "abx-test-ra", stateDir)
+	b := startProgram(t, slowURL, "abx-test-rb")
+	a.signIn(control)
+	b.signIn(control)
+	before := a.waitState("joined")
+	bStatus := b.waitState("joined")
+	nodesBefore := len(control.AllNodes())
+
+	a.stop()
+	slow.setDelay(8 * time.Second)
+	a = startProgramIn(t, slowURL, "abx-test-ra", stateDir)
+	if st := a.status(); st.State != "joined" {
+		t.Fatalf("right after the restart, still a member: %+v", st)
+	}
+	if answer := a.call("signIn", nil); answer.OK || answer.Error.Code != "ALREADY_JOINED" {
+		t.Fatalf("signIn while reconnecting: %+v", answer)
+	}
+	if answer := a.call("useAuthKey", map[string]string{"key": "tskey-auth-kRECONNECT-000000000000000000000000"}); answer.OK || answer.Error.Code != "ALREADY_JOINED" {
+		t.Fatalf("useAuthKey while reconnecting: %+v", answer)
+	}
+
+	slow.setDelay(0)
+	var after statusResult
+	eventually(t, "joined again, the machine named (Running)", func() error {
+		if after = a.status(); after.State != "joined" || after.Machine == nil {
+			return fmt.Errorf("%+v", after)
+		}
+		return nil
+	})
+	if after.Machine == nil || after.Machine.ID != before.Machine.ID || after.Machine.IP != before.Machine.IP {
+		t.Fatalf("the same machine after reconnecting: before %+v, after %+v", before.Machine, after.Machine)
+	}
+	if got := len(control.AllNodes()); got != nodesBefore {
+		t.Fatalf("no new node key at the control: %d nodes, was %d", got, nodesBefore)
+	}
+	port, credential := a.relay()
+	proxy, _ := url.Parse(fmt.Sprintf("http://autobyteus:%s@127.0.0.1:%d", credential, port))
+	client := &http.Client{Transport: &http.Transport{Proxy: http.ProxyURL(proxy), DisableKeepAlives: true}, Timeout: 15 * time.Second}
+	eventually(t, "the peer through the relay after reconnecting", func() error {
+		response, err := client.Get(fmt.Sprintf("http://%s:8000/rest/remote/info", bStatus.Machine.IP))
+		if err != nil {
+			return err
+		}
+		response.Body.Close()
+		if response.StatusCode != 200 {
+			return fmt.Errorf("%d", response.StatusCode)
+		}
+		return nil
+	})
+	if st := a.status(); st.State != "joined" {
+		t.Fatalf("still joined at the end: %+v", st)
 	}
 }
 

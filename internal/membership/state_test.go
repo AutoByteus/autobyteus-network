@@ -65,3 +65,37 @@ func TestValidAuthKey(t *testing.T) {
 		}
 	}
 }
+
+// CR-T2-001: one rule for "a member", the one `status` reads joined from, and the join actions refuse while it holds.
+func TestIsMember(t *testing.T) {
+	joined := memory{Joined: true}
+	for _, c := range []struct {
+		name       string
+		backend    string
+		remembered memory
+		want       bool
+	}{
+		{"running", "Running", memory{}, true},
+		{"starting after a restart, joined before (status: joined, Connecting…)", "Starting", joined, true},
+		{"no state yet after a restart, joined before (also once it reads unreachable after the grace)", "NoState", joined, true},
+		{"starting, never joined", "Starting", memory{}, false},
+		{"not joined", "NeedsLogin", memory{}, false},
+		{"signed out or expired after joining", "NeedsLogin", joined, false},
+		{"left", "Stopped", joined, false},
+		{"waiting for approval", "NeedsMachineAuth", joined, false},
+	} {
+		if got := isMember(c.backend, c.remembered); got != c.want {
+			t.Errorf("%s: %v, want %v", c.name, got, c.want)
+		}
+	}
+	// The rule and the state agree: every member reading is joined or (after the grace) unreachable.
+	now := time.Now()
+	for _, backend := range []string{"NoState", "Starting"} {
+		for _, since := range []time.Time{now, now.Add(-ConnectingGrace)} {
+			state, _ := stateOf(stateInput{backend: backend, remembered: joined, now: now, connectingSince: since})
+			if state != Joined && state != Unreachable {
+				t.Errorf("%s since %v: %s", backend, now.Sub(since), state)
+			}
+		}
+	}
+}

@@ -32,6 +32,22 @@ type stateInput struct {
 	connectingSince time.Time
 }
 
+// isMember says whether this machine is a member of the network now: joined (the backend Running), or connecting
+// again with a remembered membership (NoState/Starting after a restart, also once that reads `unreachable` after the
+// grace: still a member, only reconnecting). It is the one rule for "a member" that `status` reads joined from, and
+// that the join actions refuse with ALREADY_JOINED: a sign-in while reconnecting would make a new login and rotate
+// this machine's key (CR-T2-001). NeedsLogin, Stopped (not joined, signed out, expired) and NeedsMachineAuth are not.
+func isMember(backend string, remembered memory) bool {
+	switch backend {
+	case "Running":
+		return true
+	case "NeedsLogin", "Stopped", "NeedsMachineAuth":
+		return false
+	default: // NoState, Starting
+		return remembered.Joined
+	}
+}
+
 // stateOf reads the state and the sentence the card shows.
 func stateOf(in stateInput) (State, string) {
 	expired := func(at *time.Time) bool { return at != nil && !at.IsZero() && !at.After(in.now) }

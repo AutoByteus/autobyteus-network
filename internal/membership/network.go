@@ -301,14 +301,18 @@ func (n *Network) WhoIs(ctx context.Context, remoteAddr string) (handover.Caller
 	return handover.Caller{Machine: string(who.Node.StableID), Account: account, IP: addrPort.Addr().Unmap().String()}, nil
 }
 
-// SignIn returns the network's sign-in link for this machine (the person opens it in a browser).
+// alreadyJoined refuses a join action while this machine is a member (isMember): joined, or reconnecting.
+var alreadyJoined = control.Fail("ALREADY_JOINED", "This machine is already on the private network.")
+
+// SignIn returns the network's sign-in link for this machine (the person opens it in a browser). It refuses while this
+// machine is a member, also while it reconnects after a restart (isMember).
 func (n *Network) SignIn(ctx context.Context) (string, error) {
 	st, err := n.client.StatusWithoutPeers(ctx)
 	if err != nil {
 		return "", err
 	}
-	if st.BackendState == "Running" {
-		return "", control.Fail("ALREADY_JOINED", "This machine is already on the private network.")
+	if isMember(st.BackendState, readMemory(n.opts.StateDir)) {
+		return "", alreadyJoined
 	}
 	if st.AuthURL == "" {
 		if err := n.client.StartLoginInteractive(ctx); err != nil {
@@ -325,7 +329,7 @@ func (n *Network) SignIn(ctx context.Context) (string, error) {
 			return st.AuthURL, nil
 		}
 		if st.BackendState == "Running" {
-			return "", control.Fail("ALREADY_JOINED", "This machine is already on the private network.")
+			return "", alreadyJoined
 		}
 		if time.Now().After(deadline) {
 			return "", control.Fail("NO_SIGN_IN_LINK", "The network gave no sign-in link in time. Try again.")
@@ -353,8 +357,8 @@ func (n *Network) UseAuthKey(ctx context.Context, key string) error {
 	if err != nil {
 		return err
 	}
-	if st.BackendState == "Running" {
-		return control.Fail("ALREADY_JOINED", "This machine is already on the private network.")
+	if isMember(st.BackendState, readMemory(n.opts.StateDir)) {
+		return alreadyJoined
 	}
 	ctx, cancel := context.WithTimeout(ctx, AuthKeyTimeout)
 	defer cancel()
