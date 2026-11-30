@@ -241,8 +241,9 @@ func (r *running) signIn(control *testcontrol.Server) {
 		LoginURL string `json:"loginUrl"`
 	}
 	json.Unmarshal(answer.Result, &link)
-	if !strings.Contains(link.LoginURL, "/auth/") {
-		r.t.Fatalf("a sign-in link: %q", link.LoginURL)
+	// The link is the test network's: nothing here reaches Tailscale's real service (CR-T2-002 caught a Start that did).
+	if !strings.HasPrefix(link.LoginURL, control.BaseURL()+"/auth/") {
+		r.t.Fatalf("a sign-in link of the test network: %q", link.LoginURL)
 	}
 	if !control.CompleteAuth(link.LoginURL) {
 		r.t.Fatal("the test network did not take the sign-in")
@@ -546,6 +547,55 @@ func TestAuthKeyApprovalAndExpiry(t *testing.T) {
 	if strings.Contains(c.transcript.String(), "kTEST1CNTRL") || strings.Contains(c.transcript.String(), "kWRONG") {
 		t.Fatal("an auth key never appears in the program's output")
 	}
+}
+
+// autobyteus-661 CR-T2-002: a key the network did not take never outlives its useAuthKey. Sign-in by link works right
+// after it (before the fix, tsnet's control client kept registering with the refused key until a restart).
+func TestSignInByLinkAfterARefusedKey(t *testing.T) {
+	controlURL, control := startControl(t, func(c *testcontrol.Server) { c.RequireAuth = true; c.AllOnline = true })
+	a := startProgram(t, controlURL, "abx-test-k")
+	a.signIn(control)
+	a.waitState("joined")
+	if answer := a.call("leave", nil); !answer.OK {
+		t.Fatalf("leave: %+v", answer.Error)
+	}
+	a.waitState("notJoined")
+
+	if answer := a.call("useAuthKey", map[string]string{"key": "tskey-auth-kREFUSED-2222222222222222222222222222"}); answer.OK || answer.Error.Code != "AUTH_KEY_REFUSED" {
+		t.Fatalf("a key the network does not take: %+v", answer)
+	}
+	a.signIn(control)
+	a.waitState("joined")
+
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if strings.Contains(a.transcript.String(), "kREFUSED") {
+		t.Fatal("an auth key never appears in the program's output")
+	}
+}
+
+// autobyteus-661 CR-T2-002: after Leave, a key goes to the network this program was started with (not Tailscale's own),
+// and a refused key does not stop a valid one.
+func TestAuthKeyAfterLeave(t *testing.T) {
+	const key = "tskey-auth-kTEST2CNTRL-0000000000000000000000000000"
+	controlURL, _ := startControl(t, func(c *testcontrol.Server) { c.RequireAuthKey = key; c.AllOnline = true })
+	a := startProgram(t, controlURL, "abx-test-l")
+	a.waitState("notJoined")
+	if answer := a.call("useAuthKey", map[string]string{"key": key}); !answer.OK {
+		t.Fatalf("the key: %+v", answer.Error)
+	}
+	a.waitState("joined")
+	if answer := a.call("leave", nil); !answer.OK {
+		t.Fatalf("leave: %+v", answer.Error)
+	}
+	a.waitState("notJoined")
+	if answer := a.call("useAuthKey", map[string]string{"key": "tskey-auth-kWRONG2-1111111111111111111111111111"}); answer.OK || answer.Error.Code != "AUTH_KEY_REFUSED" {
+		t.Fatalf("a wrong key: %+v", answer)
+	}
+	if answer := a.call("useAuthKey", map[string]string{"key": key}); !answer.OK {
+		t.Fatalf("the key again, after leave and a refused key: %+v", answer.Error)
+	}
+	a.waitState("joined")
 }
 
 func TestMain(m *testing.M) {

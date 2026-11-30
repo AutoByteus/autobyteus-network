@@ -301,11 +301,27 @@ func (n *Network) WhoIs(ctx context.Context, remoteAddr string) (handover.Caller
 	return handover.Caller{Machine: string(who.Node.StableID), Account: account, IP: addrPort.Addr().Unmap().String()}, nil
 }
 
+// joinPrefs are the preferences tsnet's own Start gives (this machine's name, running, the coordination server as tsnet
+// chooses it). A join action's Start gives them again: after Leave, the new login profile would otherwise use
+// Tailscale's own coordination server, whatever this program was started with (CR-T2-002).
+func (n *Network) joinPrefs() *ipn.Prefs {
+	prefs := ipn.NewPrefs()
+	prefs.Hostname = n.opts.Hostname
+	prefs.WantRunning = true
+	prefs.ControlURL = n.opts.ControlURL
+	if prefs.ControlURL == "" {
+		prefs.ControlURL = os.Getenv("TS_CONTROL_URL")
+	}
+	return prefs
+}
+
 // alreadyJoined refuses a join action while this machine is a member (isMember): joined, or reconnecting.
 var alreadyJoined = control.Fail("ALREADY_JOINED", "This machine is already on the private network.")
 
 // SignIn returns the network's sign-in link for this machine (the person opens it in a browser). It refuses while this
-// machine is a member, also while it reconnects after a restart (isMember).
+// machine is a member, also while it reconnects after a restart (isMember). A link still open is given again; otherwise
+// the login starts on a new control client without an auth key: a key an earlier useAuthKey gave (refused, timed out
+// or abandoned) never outlives it (CR-T2-002; tsnet's Start keeps a key in its control client until the next Start).
 func (n *Network) SignIn(ctx context.Context) (string, error) {
 	st, err := n.client.StatusWithoutPeers(ctx)
 	if err != nil {
@@ -315,6 +331,9 @@ func (n *Network) SignIn(ctx context.Context) (string, error) {
 		return "", alreadyJoined
 	}
 	if st.AuthURL == "" {
+		if err := n.client.Start(ctx, ipn.Options{UpdatePrefs: n.joinPrefs()}); err != nil {
+			return "", err
+		}
 		if err := n.client.StartLoginInteractive(ctx); err != nil {
 			return "", err
 		}
@@ -368,8 +387,9 @@ func (n *Network) UseAuthKey(ctx context.Context, key string) error {
 	}
 	defer watcher.Close()
 	refused := control.Fail("AUTH_KEY_REFUSED", "The network did not take this key: it may be used, expired or for another network.")
-	// Start keeps the key for the next login; the login itself is started explicitly.
-	if err := n.client.Start(ctx, ipn.Options{AuthKey: key}); err != nil {
+	// Start gives the key to a new control client, which sends it at every registration until the next Start (SignIn
+	// starts one without a key); the login itself is started explicitly.
+	if err := n.client.Start(ctx, ipn.Options{UpdatePrefs: n.joinPrefs(), AuthKey: key}); err != nil {
 		return refused
 	}
 	if err := n.client.StartLoginInteractive(ctx); err != nil {
