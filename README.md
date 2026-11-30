@@ -113,6 +113,11 @@ and `win32-x64` from one commit, each archive with the program, `THIRD_PARTY_NOT
 and every other module's) and this README, plus `SHA256SUMS`. Without `publish` the archives are only the run's
 artifacts.
 
+The Private Network extension (`AutoByteus/autobyteus-extensions`, `private-network/`) pins one release by each
+archive's SHA-256. The release order, each step on the founder's word: this program's release (`v<version>`, published)
+→ the extension's pinned `PROGRAM_SHA256` filled from this release's `SHA256SUMS` → the extension package → its
+catalog entry and the catalog → the AutoByteus app that uses it.
+
 ## Third-party software
 
 The program is built on [Tailscale](https://github.com/tailscale/tailscale)'s `tsnet` (BSD-3-Clause) and other open
