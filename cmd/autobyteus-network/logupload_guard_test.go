@@ -3,6 +3,7 @@ package main
 import (
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -11,6 +12,9 @@ import (
 // --version; the README's "nothing is uploaded" then holds for every build that runs.
 func TestABuildWithLogUploadRefusesToStart(t *testing.T) {
 	bin := filepath.Join(t.TempDir(), "with-log-upload")
+	if runtime.GOOS == "windows" {
+		bin += ".exe"
+	}
 	if out, err := exec.Command("go", "build", "-o", bin, ".").CombinedOutput(); err != nil {
 		t.Fatalf("build: %v\n%s", err, out)
 	}
