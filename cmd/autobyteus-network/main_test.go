@@ -1,7 +1,7 @@
 package main
 
 // The built program as its server part runs it: a separate process, built with the release flags (README: CGO off,
-// -trimpath, -tags ts_omit_logtail), driven in JSON lines on stdin/stdout against Tailscale's in-process test control.
+// -trimpath, -tags ts_omit_logtail,ts_omit_peerapiserver), driven in JSON lines on stdin/stdout against Tailscale's in-process test control.
 // internal/program's tests call program.Run in the test process; these cover what only the process shows: the flags
 // and exit codes, the environment's auth keys ignored, stdout carrying only JSON lines, stopping on stdin closed and on
 // SIGTERM, a restart rejoining by itself, and that the release build has no log upload to Tailscale in it.
@@ -51,7 +51,7 @@ func releaseBinary(t *testing.T) string {
 		if runtime.GOOS == "windows" {
 			built += ".exe"
 		}
-		build := exec.Command("go", "build", "-trimpath", "-tags", "ts_omit_logtail", "-o", built, ".")
+		build := exec.Command("go", "build", "-trimpath", "-tags", releaseTags, "-o", built, ".")
 		build.Env = append(os.Environ(), "CGO_ENABLED=0")
 		if out, err := build.CombinedOutput(); err != nil {
 			buildErr = fmt.Errorf("%v: %s", err, out)
@@ -120,14 +120,16 @@ func TestReleaseBuildHasNoLogUpload(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tagged := false
-	for _, setting := range info.Settings {
-		if setting.Key == "-tags" && slices.Contains(strings.Split(setting.Value, ","), "ts_omit_logtail") {
-			tagged = true
+	for _, tag := range strings.Split(releaseTags, ",") {
+		tagged := false
+		for _, setting := range info.Settings {
+			if setting.Key == "-tags" && slices.Contains(strings.Split(setting.Value, ","), tag) {
+				tagged = true
+			}
 		}
-	}
-	if !tagged {
-		t.Fatalf("the release build is made with -tags ts_omit_logtail: %v", info.Settings)
+		if !tagged {
+			t.Fatalf("the release build is made with -tags %s: %v", releaseTags, info.Settings)
+		}
 	}
 	symbols, err := exec.Command("go", "tool", "nm", bin).Output()
 	if err != nil {
@@ -311,6 +313,24 @@ func TestTheProcessAgainstTheTestNetwork(t *testing.T) {
 		t.Fatalf("useAuthKey: %v", answer)
 	}
 	first.waitState("joined")
+	// REQ-014 (PC-F1): joined, the program listens on no network interface of the computer; only on loopback (its
+	// relay). Watched for a while, since the network library opens its listeners as the network map arrives.
+	var listened []string
+	for end := time.Now().Add(5 * time.Second); time.Now().Before(end); time.Sleep(500 * time.Millisecond) {
+		addresses, err := listeningAddresses(first.command.Process.Pid)
+		if err != nil {
+			t.Fatalf("listing the program's sockets: %v", err)
+		}
+		listened = addresses
+		for _, address := range addresses {
+			if !isLoopback(address) {
+				t.Fatalf("joined, the program listens on %s, beyond loopback (all its listeners: %v)", address, addresses)
+			}
+		}
+	}
+	if len(listened) == 0 {
+		t.Fatal("the program's sockets were not read: not even its relay on 127.0.0.1 was listed")
+	}
 	first.stdin.Close()
 	first.waitExit("stdin closed")
 	if strings.Contains(first.output(), "kCMDTEST1") {

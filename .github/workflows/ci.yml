@@ -46,5 +46,5 @@ jobs:
         run: |
           set -eu
           for target in darwin/arm64 darwin/amd64 linux/amd64 linux/arm64 windows/amd64; do
-            CGO_ENABLED=0 GOOS="${target%/*}" GOARCH="${target#*/}" go build -trimpath -tags ts_omit_logtail -o /dev/null ./cmd/autobyteus-network
+            CGO_ENABLED=0 GOOS="${target%/*}" GOARCH="${target#*/}" go build -trimpath -tags ts_omit_logtail,ts_omit_peerapiserver -o /dev/null ./cmd/autobyteus-network
           done

@@ -61,7 +61,7 @@ jobs:
             mkdir -p "$stage"
             binary="autobyteus-network"
             [ "${target%/*}" = "windows" ] && binary="autobyteus-network.exe"
-            CGO_ENABLED=0 GOOS="${target%/*}" GOARCH="${target#*/}" go build -trimpath -tags ts_omit_logtail \
+            CGO_ENABLED=0 GOOS="${target%/*}" GOARCH="${target#*/}" go build -trimpath -tags ts_omit_logtail,ts_omit_peerapiserver \
               -ldflags "-s -w -X main.version=$VERSION" -o "$stage/$binary" ./cmd/autobyteus-network
             go run ./tools/notices "$stage/$binary" > "$stage/THIRD_PARTY_NOTICES.txt"
             cp README.md "$stage/README.md"

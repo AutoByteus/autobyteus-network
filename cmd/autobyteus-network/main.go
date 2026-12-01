@@ -19,7 +19,11 @@ import (
 	"syscall"
 
 	"github.com/AutoByteus/autobyteus-network/internal/program"
+	"tailscale.com/feature/buildfeatures"
 )
+
+// releaseTags are the build tags every build that runs is made with (README "Privacy" and "Building and testing").
+const releaseTags = "ts_omit_logtail,ts_omit_peerapiserver"
 
 // version is set at build time (-ldflags "-X main.version=…").
 var version = "dev"
@@ -39,7 +43,13 @@ func run() int {
 	flag.Parse()
 	logger := log.New(os.Stderr, "autobyteus-network: ", log.LstdFlags)
 	if logUploadBuilt {
-		logger.Print("this build could upload logs to Tailscale; build with -tags ts_omit_logtail")
+		logger.Printf("this build could upload logs to Tailscale; build with -tags %s", releaseTags)
+		return 1
+	}
+	// REQ-014: in userspace mode the network library's peer API server opens a TCP listener on every interface of the
+	// computer (macOS, Windows); nothing of ours uses the peer API, so it is built out, and a build with it refuses.
+	if buildfeatures.HasPeerAPIServer {
+		logger.Printf("this build would listen on this computer's network interfaces (the peer API server); build with -tags %s", releaseTags)
 		return 1
 	}
 	if *showVersion {

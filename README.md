@@ -98,11 +98,17 @@ The program is built with `ts_omit_logtail`: nothing is uploaded to Tailscale's 
 AutoByteus machine on the network; Tailscale's support has no logs from them). A build without the tag refuses to
 start. Sign-in links and auth keys go only to the server part and never into a log.
 
+It is also built with `ts_omit_peerapiserver`: the program opens no port on the computer's network interfaces. Its
+only listener there is the relay on 127.0.0.1; the node's private address exists only inside the userspace network.
+(Tailscale's peer API server would otherwise listen on every interface in userspace mode on macOS and Windows; nothing
+here uses it: no Taildrop, no exit node.) A build with it refuses to start. WireGuard's UDP socket is the network's own
+transport, as with any Tailscale client; it serves nothing of the node.
+
 ## Building and testing
 
 ```sh
 go test ./...                    # unit tests, and the whole program against Tailscale's in-process test control
-CGO_ENABLED=0 go build -trimpath -tags ts_omit_logtail -o autobyteus-network ./cmd/autobyteus-network
+CGO_ENABLED=0 go build -trimpath -tags ts_omit_logtail,ts_omit_peerapiserver -o autobyteus-network ./cmd/autobyteus-network
 go run ./tools/notices autobyteus-network > THIRD_PARTY_NOTICES.txt
 ```
 
