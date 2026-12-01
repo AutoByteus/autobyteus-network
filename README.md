@@ -77,7 +77,7 @@ For each connection on `<private ip>:8000` the program asks the network who it c
 writes one line, then passes the connection's bytes both ways:
 
 ```text
-AUTOBYTEUS-CALLER {"machine":"<stable machine ID>","account":"<login>"|null,"ip":"<caller's private IPv4>"}\n
+AUTOBYTEUS-CALLER {"machine":"<stable machine ID>","account":"<login>"|null,"ip":"<caller's private address: 100.x.y.z, or fd7a:… for an IPv6 caller>"}\n
 ```
 
 A connection whose caller the network cannot name is closed and never reaches the node.
