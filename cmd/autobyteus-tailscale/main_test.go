@@ -47,7 +47,7 @@ func releaseBinary(t *testing.T) string {
 			buildErr = err
 			return
 		}
-		built = filepath.Join(dir, "autobyteus-network")
+		built = filepath.Join(dir, "autobyteus-tailscale")
 		if runtime.GOOS == "windows" {
 			built += ".exe"
 		}

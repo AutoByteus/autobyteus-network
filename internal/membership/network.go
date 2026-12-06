@@ -22,8 +22,8 @@ import (
 	"tailscale.com/tsnet"
 	"tailscale.com/types/views"
 
-	"github.com/AutoByteus/autobyteus-network/internal/control"
-	"github.com/AutoByteus/autobyteus-network/internal/handover"
+	"github.com/AutoByteus/autobyteus-tailscale/internal/control"
+	"github.com/AutoByteus/autobyteus-tailscale/internal/handover"
 )
 
 // SignInTimeout bounds waiting for the network's sign-in link.

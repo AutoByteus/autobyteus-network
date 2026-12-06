@@ -29,7 +29,7 @@ import (
 const User = "autobyteus"
 
 // Realm is named in the 407 challenge (the desktop answers it from its login event).
-const Realm = "AutoByteus Network"
+const Realm = "AutoByteus Tailscale"
 
 // DialTimeout bounds opening a connection to a private address.
 const DialTimeout = 10 * time.Second

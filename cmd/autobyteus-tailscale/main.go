@@ -1,4 +1,4 @@
-// Command autobyteus-network is the AutoByteus Network program: it keeps one AutoByteus node's membership of a
+// Command autobyteus-tailscale is the AutoByteus Tailscale program: it keeps one AutoByteus node's membership of a
 // private network (Tailscale, userspace: the computer's own Tailscale app is never touched), hands each connection
 // that arrives on the node's private address to the node with the caller the network proved, and relays the node's
 // and the desktop's connections to private addresses. Its server part talks to it in JSON lines on stdin/stdout
@@ -6,7 +6,7 @@
 //
 // Usage:
 //
-//	autobyteus-network --state-dir <dir> --hostname <name> --caller-socket <path> [--listen-port 8000] [--control-url <url>] [--verbose]
+//	autobyteus-tailscale --state-dir <dir> --hostname <name> --caller-socket <path> [--listen-port 8000] [--control-url <url>] [--verbose]
 package main
 
 import (
@@ -18,7 +18,7 @@ import (
 	"os/signal"
 	"syscall"
 
-	"github.com/AutoByteus/autobyteus-network/internal/program"
+	"github.com/AutoByteus/autobyteus-tailscale/internal/program"
 	"tailscale.com/feature/buildfeatures"
 )
 
@@ -41,7 +41,7 @@ func run() int {
 	verbose := flag.Bool("verbose", false, "write the network library's verbose log to stderr")
 	showVersion := flag.Bool("version", false, "print the version and stop")
 	flag.Parse()
-	logger := log.New(os.Stderr, "autobyteus-network: ", log.LstdFlags)
+	logger := log.New(os.Stderr, "autobyteus-tailscale: ", log.LstdFlags)
 	if logUploadBuilt {
 		logger.Printf("this build could upload logs to Tailscale; build with -tags %s", releaseTags)
 		return 1

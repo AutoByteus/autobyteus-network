@@ -1,5 +1,5 @@
-// Package program is the AutoByteus Network program put together: the membership, the hand-over on the private
-// address, the relay, and the JSON-lines channel to the server part. cmd/autobyteus-network only reads flags.
+// Package program is the AutoByteus Tailscale program put together: the membership, the hand-over on the private
+// address, the relay, and the JSON-lines channel to the server part. cmd/autobyteus-tailscale only reads flags.
 package program
 
 import (
@@ -9,11 +9,11 @@ import (
 	"io"
 	"net"
 
-	"github.com/AutoByteus/autobyteus-network/internal/callersocket"
-	"github.com/AutoByteus/autobyteus-network/internal/control"
-	"github.com/AutoByteus/autobyteus-network/internal/handover"
-	"github.com/AutoByteus/autobyteus-network/internal/membership"
-	"github.com/AutoByteus/autobyteus-network/internal/relay"
+	"github.com/AutoByteus/autobyteus-tailscale/internal/callersocket"
+	"github.com/AutoByteus/autobyteus-tailscale/internal/control"
+	"github.com/AutoByteus/autobyteus-tailscale/internal/handover"
+	"github.com/AutoByteus/autobyteus-tailscale/internal/membership"
+	"github.com/AutoByteus/autobyteus-tailscale/internal/relay"
 )
 
 // ListenPort is the port the program listens on at this machine's private address (design DS-2; a node's private

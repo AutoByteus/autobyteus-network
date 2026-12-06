@@ -1,4 +1,4 @@
-module github.com/AutoByteus/autobyteus-network
+module github.com/AutoByteus/autobyteus-tailscale
 
 go 1.27.4
 

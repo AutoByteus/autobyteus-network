@@ -105,7 +105,7 @@ func (c *bufferedConn) Read(p []byte) (int, error) { return c.reader.Read(p) }
 func TestCredentialAndTargets(t *testing.T) {
 	p := startPeer(t)
 	r := startRelay(t, p.dial)
-	if status, _ := connect(t, r, "100.88.80.80:8000", ""); !strings.HasPrefix(status, "407") || !strings.Contains(status, `Basic realm="AutoByteus Network"`) {
+	if status, _ := connect(t, r, "100.88.80.80:8000", ""); !strings.HasPrefix(status, "407") || !strings.Contains(status, `Basic realm="AutoByteus Tailscale"`) {
 		t.Fatalf("no credential: %s", status)
 	}
 	if status, _ := connect(t, r, "100.88.80.80:8000", basic("wrong")); !strings.HasPrefix(status, "407") {

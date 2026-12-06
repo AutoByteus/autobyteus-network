@@ -1,6 +1,6 @@
-# autobyteus-network
+# autobyteus-tailscale
 
-The AutoByteus Network program: the program behind the Private Network extension of
+The AutoByteus Tailscale program: the program behind the Tailscale extension (`private-network-tailscale`) of
 [AutoByteus](https://github.com/AutoByteus). It keeps one AutoByteus node's membership of a private network
 (Tailscale, through `tsnet`, in userspace), so nodes in different places reach each other without the person
 setting up a VPN. The computer's own Tailscale app, if there is one, is never touched: this is a separate machine on
@@ -16,12 +16,15 @@ The program:
   only its own credential, new at every start;
 - reports its state and the network's machines to its server part.
 
-It is started and stopped by the Private Network extension's server part. Nothing listens on the public internet.
+It is started and stopped by the Tailscale extension's server part. Nothing listens on the public internet.
+
+Formerly `AutoByteus/autobyteus-network` (renamed in autobyteus-737, from version 0.2.0). GitHub redirects the old
+repository's links, including the downloads of releases up to 0.1.0, so no new repository may ever take that name.
 
 ## Running
 
 ```text
-autobyteus-network --state-dir <dir> --hostname <name> --caller-socket <path>
+autobyteus-tailscale --state-dir <dir> --hostname <name> --caller-socket <path>
                    [--listen-port 8000] [--control-url <url>] [--verbose] [--version]
 ```
 
@@ -85,7 +88,7 @@ A connection whose caller the network cannot name is closed and never reaches th
 ## The relay
 
 An HTTP proxy on `127.0.0.1:<port>`, with `Proxy-Authorization: Basic base64("autobyteus:<credential>")`. A request
-without that credential is answered `407` with `Proxy-Authenticate: Basic realm="AutoByteus Network"`. It goes only
+without that credential is answered `407` with `Proxy-Authenticate: Basic realm="AutoByteus Tailscale"`. It goes only
 to private-network addresses (`100.64.0.0/10`, `fd7a:115c:a1e0::/48`; never a name, never another address: `403`):
 
 - `CONNECT <ip>:<port>`: a raw tunnel (the node's peer connections; TLS and WebSocket from the desktop);
@@ -108,8 +111,8 @@ transport, as with any Tailscale client; it serves nothing of the node.
 
 ```sh
 go test ./...                    # unit tests, and the whole program against Tailscale's in-process test control
-CGO_ENABLED=0 go build -trimpath -tags ts_omit_logtail,ts_omit_peerapiserver -o autobyteus-network ./cmd/autobyteus-network
-go run ./tools/notices autobyteus-network > THIRD_PARTY_NOTICES.txt
+CGO_ENABLED=0 go build -trimpath -tags ts_omit_logtail,ts_omit_peerapiserver -o autobyteus-tailscale ./cmd/autobyteus-tailscale
+go run ./tools/notices autobyteus-tailscale > THIRD_PARTY_NOTICES.txt
 ```
 
 The tests never reach Tailscale's service: they run a coordination server, DERP and STUN in the test process.
@@ -119,7 +122,7 @@ and `win32-x64` from one commit, each archive with the program, `THIRD_PARTY_NOT
 and every other module's) and this README, plus `SHA256SUMS`. Without `publish` the archives are only the run's
 artifacts.
 
-The Private Network extension (`AutoByteus/autobyteus-extensions`, `private-network/`) pins one release by each
+The Tailscale extension (`AutoByteus/autobyteus-extensions`, `private-network-tailscale/`) pins one release by each
 archive's SHA-256. The release order, each step on the founder's word: this program's release (`v<version>`, published)
 → the extension's pinned `PROGRAM_SHA256` filled from this release's `SHA256SUMS` → the extension package → its
 catalog entry and the catalog → the AutoByteus app that uses it.

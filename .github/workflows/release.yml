@@ -2,7 +2,7 @@ name: Release
 
 # Builds the program for every AutoByteus platform from one exact commit, with its third-party notices and
 # SHA256SUMS. Always uploaded as this run's artifacts (a test build); tagged and published as a GitHub Release only
-# when `publish` is set. A release is published only on the founder's word. The Private Network extension's signed
+# when `publish` is set. A release is published only on the founder's word. The Tailscale extension's signed
 # catalog entry pins each archive's sha256.
 
 on:
@@ -59,25 +59,25 @@ jobs:
             platform="${pair%%:*}"; target="${pair#*:}"
             stage="$RUNNER_TEMP/stage/$platform"
             mkdir -p "$stage"
-            binary="autobyteus-network"
-            [ "${target%/*}" = "windows" ] && binary="autobyteus-network.exe"
+            binary="autobyteus-tailscale"
+            [ "${target%/*}" = "windows" ] && binary="autobyteus-tailscale.exe"
             CGO_ENABLED=0 GOOS="${target%/*}" GOARCH="${target#*/}" go build -trimpath -tags ts_omit_logtail,ts_omit_peerapiserver \
-              -ldflags "-s -w -X main.version=$VERSION" -o "$stage/$binary" ./cmd/autobyteus-network
+              -ldflags "-s -w -X main.version=$VERSION" -o "$stage/$binary" ./cmd/autobyteus-tailscale
             go run ./tools/notices "$stage/$binary" > "$stage/THIRD_PARTY_NOTICES.txt"
             cp README.md "$stage/README.md"
-            name="autobyteus-network-$VERSION-$platform"
+            name="autobyteus-tailscale-$VERSION-$platform"
             if [ "${target%/*}" = "windows" ]; then
               (cd "$stage" && zip -qX "$out/$name.zip" "$binary" THIRD_PARTY_NOTICES.txt README.md)
             else
               tar -C "$stage" --owner=0 --group=0 --numeric-owner --mtime='2000-01-01 00:00:00Z' --sort=name -czf "$out/$name.tar.gz" "$binary" THIRD_PARTY_NOTICES.txt README.md
             fi
           done
-          (cd "$out" && sha256sum autobyteus-network-* > SHA256SUMS)
+          (cd "$out" && sha256sum autobyteus-tailscale-* > SHA256SUMS)
           cat "$out/SHA256SUMS"
       - name: Upload the build
         uses: actions/upload-artifact@v4
         with:
-          name: autobyteus-network-${{ inputs.version }}
+          name: autobyteus-tailscale-${{ inputs.version }}
           path: ${{ runner.temp }}/release/
           if-no-files-found: error
       - name: Tag and publish
@@ -88,5 +88,5 @@ jobs:
           set -eu
           git tag "v$VERSION" "$GITHUB_SHA"
           git push origin "v$VERSION"
-          gh release create "v$VERSION" "$RUNNER_TEMP"/release/* --title "AutoByteus Network $VERSION" \
-            --notes "The AutoByteus Network program $VERSION for darwin-arm64, darwin-x64, linux-x64, linux-arm64 and win32-x64. Checksums: SHA256SUMS. Third-party notices are in each archive."
+          gh release create "v$VERSION" "$RUNNER_TEMP"/release/* --title "AutoByteus Tailscale $VERSION" \
+            --notes "The AutoByteus Tailscale program $VERSION for darwin-arm64, darwin-x64, linux-x64, linux-arm64 and win32-x64. Checksums: SHA256SUMS. Third-party notices are in each archive."
